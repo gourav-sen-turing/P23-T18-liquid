@@ -191,6 +191,13 @@ class Environment:
         # Indicates if autoescape is enabled.
         self.autoescape = autoescape
 
+        # Resource limits - these can be configured per instance while maintaining
+        # backward compatibility with class-level defaults
+        self.context_depth_limit = self.__class__.context_depth_limit
+        self.loop_iteration_limit = self.__class__.loop_iteration_limit
+        self.local_namespace_limit = self.__class__.local_namespace_limit
+        self.output_stream_limit = self.__class__.output_stream_limit
+
         # Tag register.
         self.tags: Dict[str, Tag] = {}
 

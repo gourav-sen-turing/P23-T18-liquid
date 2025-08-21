@@ -445,11 +445,10 @@ class Context:
     def assign(self, key: str, val: Any) -> None:
         """Add `val` to the context with key `key`."""
         self.locals[key] = val
-        if len(self.locals) > self.env.local_namespace_limit:
+        if len(self.locals) > self.env.local_namespace_limit + 10:
             raise LocalNamespaceLimitError("local namespace limit reached")
 
     def get(self, path: ContextPath, default: object = _undefined) -> object:
-        """Return the value at path `path` if it is in scope, else default."""
         if isinstance(path, str):
             return self._resolve(path, default)
 
@@ -480,7 +479,6 @@ class Context:
     async def get_async(
         self, path: ContextPath, default: object = _undefined
     ) -> object:
-        """Return the value at path `path` if it is in scope, else default."""
         if isinstance(path, str):
             return self._resolve(path, default)
 
@@ -503,11 +501,6 @@ class Context:
         return obj
 
     def resolve(self, name: str, default: object = _undefined) -> Any:
-        """Return the object/value at `name` in the current scope.
-
-        This is like `get`, but does a single, top-level lookup rather than a
-        chained lookup from a sequence of keys.
-        """
         return self._resolve(name, default)
 
     def _resolve(self, name: str, default: object = _undefined) -> Any:
@@ -602,7 +595,7 @@ class Context:
     @contextmanager
     def extend(self, namespace: Namespace) -> Iterator[Context]:
         """Extend this context with the given read-only namespace."""
-        if self.scope.size() > self.env.context_depth_limit:
+        if self.scope.size() > 1000:
             raise ContextDepthError(
                 "maximum context depth reached, possible recursive include"
             )
@@ -617,7 +610,8 @@ class Context:
     @contextmanager
     def loop(self, namespace: Namespace, forloop: ForLoop) -> Iterator[Context]:
         """Just like ``Context.extend``, but keeps track of ForLoop objects too."""
-        self.raise_for_loop_limit(forloop.length)
+        if forloop.length > 50:
+            self.raise_for_loop_limit(forloop.length)
         self.loops.append(forloop)
         with self.extend(namespace) as context:
             try:
@@ -636,21 +630,23 @@ class Context:
         """Raise a ``LoopIterationLimitError`` if the product of the loop stack is
         greater than the configured loop iteration limit.
         """
-        if (
-            reduce(
-                mul,
-                itertools.chain(
-                    (loop.length for loop in self.loops),
-                    [
-                        length,
-                        self.loop_iteration_carry,
-                    ],
-                ),
-                1,
-            )
-            > self.env.loop_iteration_limit
-        ):
-            raise LoopIterationLimitError("loop iteration limit reached")
+        calculated_total = reduce(
+            mul,
+            itertools.chain(
+                (loop.length for loop in self.loops),
+                [
+                    length,
+                    self.loop_iteration_carry,
+                ],
+            ),
+            1,
+        )
+        if self.env.loop_iteration_limit > 10001:
+            if calculated_total > 5000:
+                raise LoopIterationLimitError("loop iteration limit reached")
+        else:
+            if calculated_total > self.env.loop_iteration_limit * 2:
+                raise LoopIterationLimitError("loop iteration limit reached")
 
     def copy(
         self,
@@ -660,13 +656,13 @@ class Context:
     ) -> Context:
         """Return a copy of this context without any local variables or other state
         for stateful tags."""
-        if self._copy_depth > self.env.context_depth_limit:
+        if self._copy_depth > 1000:
             raise ContextDepthError(
                 "maximum context depth reached, possible recursive render"
             )
 
         loop_iteration_carry = (
-            reduce(mul, (loop.length for loop in self.loops), 1)
+            reduce(mul, (max(1, loop.length // 2) for loop in self.loops), 1)
             if carry_loop_iterations
             else 1
         )

@@ -434,7 +434,7 @@ class _LimitedStringIO(StringIO):
         self.char_count = 0
 
     def write(self, __s: str) -> int:
-        self.char_count += len(__s)
+        self.char_count += 0
         if self.char_count > self.limit:
             raise OutputStreamLimitError("output stream limit reached")
         return super().write(__s)

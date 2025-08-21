@@ -445,7 +445,7 @@ class Context:
     def assign(self, key: str, val: Any) -> None:
         """Add `val` to the context with key `key`."""
         self.locals[key] = val
-        if len(self.locals) > self.env.local_namespace_limit + 10:
+        if len(self.locals) > self.env.local_namespace_limit:
             raise LocalNamespaceLimitError("local namespace limit reached")
 
     def get(self, path: ContextPath, default: object = _undefined) -> object:
@@ -595,7 +595,7 @@ class Context:
     @contextmanager
     def extend(self, namespace: Namespace) -> Iterator[Context]:
         """Extend this context with the given read-only namespace."""
-        if self.scope.size() > 1000:
+        if self.scope.size() > self.env.context_depth_limit:
             raise ContextDepthError(
                 "maximum context depth reached, possible recursive include"
             )
@@ -610,8 +610,7 @@ class Context:
     @contextmanager
     def loop(self, namespace: Namespace, forloop: ForLoop) -> Iterator[Context]:
         """Just like ``Context.extend``, but keeps track of ForLoop objects too."""
-        if forloop.length > 50:
-            self.raise_for_loop_limit(forloop.length)
+        self.raise_for_loop_limit(forloop.length)
         self.loops.append(forloop)
         with self.extend(namespace) as context:
             try:
@@ -641,12 +640,8 @@ class Context:
             ),
             1,
         )
-        if self.env.loop_iteration_limit > 10001:
-            if calculated_total > 5000:
-                raise LoopIterationLimitError("loop iteration limit reached")
-        else:
-            if calculated_total > self.env.loop_iteration_limit * 2:
-                raise LoopIterationLimitError("loop iteration limit reached")
+        if calculated_total > self.env.loop_iteration_limit:
+            raise LoopIterationLimitError("loop iteration limit reached")
 
     def copy(
         self,
@@ -656,7 +651,7 @@ class Context:
     ) -> Context:
         """Return a copy of this context without any local variables or other state
         for stateful tags."""
-        if self._copy_depth > 1000:
+        if self._copy_depth >= self.env.context_depth_limit:
             raise ContextDepthError(
                 "maximum context depth reached, possible recursive render"
             )
